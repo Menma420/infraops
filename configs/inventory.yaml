@@ -1,0 +1,16 @@
+nodes:
+  - name: linux-01
+    os: linux
+    host: localhost
+    port: 22
+    mode: linux
+  - name: windows-sim-01
+    os: windows
+    host: windows-sim-01
+    port: 5985
+    mode: simulation
+  - name: lab-sim-01
+    os: simulation
+    host: lab-sim-01
+    port: 22
+    mode: simulation

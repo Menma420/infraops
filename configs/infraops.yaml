@@ -1,0 +1,4 @@
+inventory_path: configs/inventory.yaml
+mode: linux
+timeout: 5s
+concurrency: 4
