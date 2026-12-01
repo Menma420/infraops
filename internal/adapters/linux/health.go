@@ -5,17 +5,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/example/infraops/internal/health"
 	"os"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/example/infraops/internal/health"
 )
 
 type HealthCollector struct {
 	ProcRoot string
 	DiskPath string
+	// Test seams keep CPU calculation tests independent of host load and wall time.
+	readCPU func(context.Context, string) (cpuCounters, error)
+	waitCPU func(context.Context, time.Duration) error
 }
 
 func (HealthCollector) Simulated() bool { return false }
@@ -25,9 +29,10 @@ func (c HealthCollector) Collect(ctx context.Context, node string) (health.Metri
 	if err := ctx.Err(); err != nil {
 		return health.Metrics{}, err
 	}
-	cpu, e := cpuPercent(c.ProcRoot)
+	cpu, e := c.cpuPercent(ctx)
 	if e != nil {
-		return health.Metrics{}, e
+		err := fmt.Errorf("CPU utilization: %w", e)
+		return health.Unavailable(node, false, err), err
 	}
 	mem, e := memoryPercent(c.ProcRoot)
 	if e != nil {
@@ -45,6 +50,9 @@ func (c HealthCollector) Collect(ctx context.Context, node string) (health.Metri
 		return health.Metrics{}, errors.New("disk stats reported zero blocks")
 	}
 	used := float64(s.Blocks-s.Bfree) / float64(s.Blocks) * 100
+	if err := ctx.Err(); err != nil {
+		return health.Unavailable(node, false, err), err
+	}
 	return health.Metrics{Node: node, Status: "ok", CPUPercent: &cpu, MemoryPercent: &mem, DiskPercent: &used, UptimeSeconds: &up, Services: map[string]bool{}, CollectedAt: time.Now().UTC()}, nil
 }
 func readFirst(path string) ([]string, error) {
@@ -61,32 +69,6 @@ func readFirst(path string) ([]string, error) {
 		return nil, errors.New("empty file")
 	}
 	return strings.Fields(s.Text()), nil
-}
-func cpuPercent(root string) (float64, error) {
-	a, e := readFirst(root + "/stat")
-	if e != nil {
-		return 0, e
-	}
-	if len(a) < 5 || a[0] != "cpu" {
-		return 0, errors.New("invalid /proc/stat")
-	}
-	var vals []uint64
-	for _, x := range a[1:] {
-		v, e := strconv.ParseUint(x, 10, 64)
-		if e != nil {
-			return 0, e
-		}
-		vals = append(vals, v)
-	}
-	idle := vals[3]
-	total := uint64(0)
-	for _, v := range vals {
-		total += v
-	}
-	if total == 0 {
-		return 0, errors.New("zero cpu counters")
-	}
-	return float64(total-idle) * 100 / float64(total), nil
 }
 func memoryPercent(root string) (float64, error) {
 	f, e := os.Open(root + "/meminfo")

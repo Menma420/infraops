@@ -51,7 +51,7 @@ func NewExporter(c Config, targets []Target, logger *slog.Logger) (*Exporter, er
 		e.logger = slog.Default()
 	}
 	definitions := map[string]string{
-		"cpu_usage_percent":    "CPU utilization as reported by the existing health adapter (cumulative on Linux).",
+		"cpu_usage_percent":    "Sampled aggregate CPU utilization percent on Linux from two readings nominally 250ms apart; idle includes iowait, guest is not double counted. Explicit simulation uses deterministic fixture values.",
 		"memory_usage_percent": "Memory utilization using MemAvailable on Linux.", "disk_usage_percent": "Disk utilization of the host root filesystem.", "uptime_seconds": "System uptime in seconds.",
 		"health_status": "One when successfully collected resources are below configured thresholds and critical services are running.", "simulated": "One for an explicit simulation adapter.", "collection_success": "One if the most recent collection succeeded and is fresh.", "last_collection_timestamp_seconds": "Unix timestamp of the last successful collection; zero if never successful.", "collection_duration_seconds": "Duration of the last attempt.", "collection_errors_total": "Cumulative failed collection attempts.", "cpu_threshold_percent": "Configured CPU alert threshold.", "memory_threshold_percent": "Configured memory alert threshold.", "disk_threshold_percent": "Configured disk alert threshold.", "freshness_limit_seconds": "Maximum observation age before resource metrics are suppressed.",
 	}

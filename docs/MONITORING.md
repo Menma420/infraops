@@ -8,7 +8,7 @@ Prometheus scrapes the exporter, Grafana queries Prometheus, and Prometheus send
 
 Live nodes are this local Linux host only (`localhost`, loopback IP, or exact hostname). Unknown/remote live targets fail startup. Windows and lab nodes use explicit deterministic simulation through the existing adapter. Simulation does not contact those hosts or run service subprocesses. An adapter/mode mismatch is an error, never a reason to choose simulation automatically.
 
-This reuses the existing health adapter. Linux CPU currently reports the inherited cumulative since-boot ratio, not sampled interval utilization. It must not be interpreted as a newly sampled CPU rate. Memory uses MemAvailable-based usage, disk covers the root filesystem, and Windows/lab metrics remain explicit deterministic simulation. Neither an inventory label nor a local health result establishes remote reachability.
+This reuses the existing health adapter. Phase 3.1 corrects Linux CPU to a counter delta from two valid aggregate `/proc/stat` readings nominally 250ms apart. Each invocation obtains its own fresh pair, so one-shot health/patch checks and the first exporter cycle also measure an interval. No percentage is available after the baseline alone. Idle includes iowait, total excludes guest counters already included in user/nice, and steal counts as non-idle. Invalid/missing data, counter/layout resets, zero total delta and cancellation/timeouts fail collection without publishing a CPU value. A subsequent call starts a new pair; there is no retained baseline or cumulative fallback. See `CPU_SAMPLING.md` for the line-by-line explanation and tests. Memory and disk remain unchanged: MemAvailable-based usage and root filesystem `/` utilization. Neither simulated Windows monitoring nor a local Linux label establishes remote reachability.
 
 ## Build, startup and shutdown
 
@@ -65,7 +65,7 @@ Node metrics share `node`, `os`, `mode`, `simulated` labels. `simulated` is the 
 
 Required gauges:
 
-- `infraops_node_cpu_usage_percent`: CPU value inherited from the health adapter, cumulative on Linux rather than interval-sampled. Simulation uses its deterministic fixture value.
+- `infraops_node_cpu_usage_percent`: sampled aggregate CPU utilization, 0..100, from a fresh pair of Linux counters nominally 250ms apart. Explicit simulation retains its deterministic fixture value. No CPU series is published if measurement fails.
 - `infraops_node_memory_usage_percent`: existing memory calculation, 0..100.
 - `infraops_node_disk_usage_percent`: existing root filesystem utilization, 0..100.
 - `infraops_node_uptime_seconds`: existing uptime in seconds.
@@ -97,6 +97,8 @@ After a node failure, CPU/memory/disk/uptime/service samples are omitted immedia
 All rules include severity, summary and troubleshooting descriptions. Node-level alerts preserve node/mode/simulation labels. Alertmanager groups by alert name, node and simulated status, waits five seconds, groups changes over ten seconds and repeats after one hour. A critical-severity subroute uses the same local webhook receiver. Both firing and resolved notifications are enabled. Replace/add receivers with credential references managed outside Git to introduce email or chat integrations later; none are currently configured.
 
 Grafana provisions an InfraOps Prometheus data source and a nine-panel dashboard (scope note plus eight panels): CPU, memory, disk, uptime, node health, collection success, services and active alerts. Legends expose mode/simulation, and variables filter node/simulation. Active alerts include exporter-level alerts without a node label. Colored panel reference thresholds mirror shipped defaults; actual alert thresholds follow exporter config. Empty active alerts are normal after recovery, not a dashboard error.
+
+The CPU collection window is nominally 250ms, not the full collection interval. Scheduling/read overhead can lengthen it, and bursts between windows can be missed. Kernel tick quantization and CPU hotplug can affect readings. Linux documents that iowait can decrease; such a pair is rejected, not clamped. A timeout shorter than the sample window normally fails live collection. `/proc` reads remain synchronous, so context checks cannot interrupt a blocking kernel filesystem operation. The first cycle has the sampling latency but does not publish a fabricated warm-up value. After deploying/restarting the rebuilt exporter, earlier stored CPU samples are still cumulative historical values; use post-deployment time ranges for sampled-utilization comparisons.
 
 ## Queries and controlled alert exercise
 

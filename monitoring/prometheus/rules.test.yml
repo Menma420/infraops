@@ -23,7 +23,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: High CPU on fixture
-              description: 'CPU is 95 percent; mode=simulation, simulated=true. Inspect top/process load; Linux CPU is the inherited cumulative value.'
+              description: 'CPU is 95 percent; mode=simulation, simulated=true. Inspect top/process load; Linux CPU is sampled over a nominal 250ms window with iowait counted as idle.'
       - eval_time: 95s
         alertname: InfraOpsHighCPU
         exp_alerts: []

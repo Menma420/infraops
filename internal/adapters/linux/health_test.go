@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestHealthCollectorWithProcFixture(t *testing.T) {
@@ -18,11 +19,14 @@ func TestHealthCollectorWithProcFixture(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(d, "uptime"), []byte("123.9 0.0\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	m, err := (HealthCollector{ProcRoot: d, DiskPath: d}).Collect(context.Background(), "test")
+	c := HealthCollector{ProcRoot: d, DiskPath: d, waitCPU: func(ctx context.Context, interval time.Duration) error {
+		return os.WriteFile(filepath.Join(d, "stat"), []byte("cpu 120 0 120 260 0 0 0 0 0 0\n"), 0600)
+	}}
+	m, err := c.Collect(context.Background(), "test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *m.MemoryPercent != 75 || *m.UptimeSeconds != 123 {
+	if *m.CPUPercent != 40 || *m.MemoryPercent != 75 || *m.UptimeSeconds != 123 {
 		t.Fatalf("unexpected metrics: %#v", m)
 	}
 }

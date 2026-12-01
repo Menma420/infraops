@@ -9,6 +9,7 @@ Implemented:
 - Cobra CLI with validated YAML configuration and inventory.
 - Inventory listing, OS filtering, and node inspection.
 - Real Linux CPU, memory, disk, and uptime metrics from `/proc` and filesystem statistics.
+- Linux CPU utilization now uses two validated `/proc/stat` samples nominally 250ms apart, including on one-shot checks. Idle includes iowait; guest time is not double-counted. Invalid, reset, unchanged, or interrupted sample pairs produce no CPU percentage.
 - Deterministic simulation health adapter using the same collector interface.
 - Per-node `mode` overrides with explicit Linux-live and simulation adapter selection.
 - Health JSON results with `status` and null unavailable metrics.
@@ -126,6 +127,8 @@ curl -fsS http://127.0.0.1:9105/healthz
 ```
 
 Local URLs: exporter `127.0.0.1:9105/metrics`, Prometheus `127.0.0.1:9090`, Grafana `127.0.0.1:3000/d/infraops-overview/infraops`, Alertmanager `127.0.0.1:9093`. Monitoring config is `configs/monitoring.yaml`; default interval/timeout are 15s/5s and thresholds are CPU 85%, memory/disk 90%. Configured service checks use read-only systemd queries. Failed/expired collections remove resource samples and expose explicit collection failure without advancing the previous successful timestamp.
+
+Phase 3.1 corrects `infraops_node_cpu_usage_percent` to sampled utilization: `(total_delta - idle_delta) / total_delta * 100`, using a fresh pair inside each collection. The first reading is only a baseline; the call waits for a second reading within its context deadline. The nominal 250ms window is distinct from the 15s collection cadence, so bursts between windows can be missed. Existing exporter processes must be restarted after rebuilding; historical Prometheus data from before this change retains the old cumulative semantics. See [the CPU calculation and edge cases](docs/CPU_SAMPLING.md).
 
 The Linux Compose workflow runs only Prometheus/Grafana/Alertmanager containers with host networking, loopback listeners and persistent named volumes; the exporter observes the real host directly. No Docker socket or privileged host mounts are used. On this development host Docker was unavailable: Compose syntax was validated, and the complete pipeline was tested with pinned native binaries instead, including browser-rendered Grafana data and firing/resolved webhook delivery. Container execution remains unverified.
 

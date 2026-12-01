@@ -1,6 +1,6 @@
 # Phase 3 captured examples
 
-Captured Phase 3 observations from December 1, 2026 using native Go, Prometheus, Grafana and Alertmanager. Linux CPU uses the inherited cumulative formula, not interval-sampled utilization. Resource values and timestamps vary. Container startup was not exercised because Docker was unavailable.
+Historical Phase 3 observations from December 1, 2026, before the Phase 3.1 CPU correction, using the native Go exporter and pinned native Prometheus/Grafana/Alertmanager binaries. The live CPU values below used the old cumulative formula and must not be cited as sampled measurements. Current Linux CPU uses two validated samples nominally 250ms apart; see `CPU_SAMPLING.md` for current behavior and verification. Other resource values and timestamps vary each run. Container startup was not exercised because Docker was unavailable.
 
 ## Host and simulated observations
 
@@ -22,7 +22,7 @@ infraops_node_cpu_usage_percent{mode="simulation",node="windows-sim-01",os="wind
 infraops_node_memory_usage_percent{mode="simulation",node="windows-sim-01",os="windows",simulated="true"} 41.2
 ```
 
-The initial snapshot reported all three collections successful: Linux live (`simulated=false`), Windows simulation and lab simulation (`simulated=true`). Linux CPU uses inherited cumulative accounting. The memory value above was also returned through Grafana's Prometheus data-source proxy, proving the provisioned data source could query actual host data.
+The historical initial snapshot reported all three collections successful: Linux live (`simulated=false`), Windows simulation and lab simulation (`simulated=true`). At that time Linux CPU used the inherited cumulative counter calculation. Phase 3.1 supersedes that CPU behavior. The memory value above was also returned through Grafana's Prometheus data-source proxy, proving the provisioned data source could query actual host data.
 
 ## One-shot and long-lived commands
 

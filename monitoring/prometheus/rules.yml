@@ -8,7 +8,7 @@ groups:
           severity: warning
         annotations:
           summary: 'High CPU on {{ $labels.node }}'
-          description: 'CPU is {{ $value }} percent; mode={{ $labels.mode }}, simulated={{ $labels.simulated }}. Inspect top/process load; Linux CPU is the inherited cumulative value.'
+          description: 'CPU is {{ $value }} percent; mode={{ $labels.mode }}, simulated={{ $labels.simulated }}. Inspect top/process load; Linux CPU is sampled over a nominal 250ms window with iowait counted as idle.'
       - alert: InfraOpsHighMemory
         expr: infraops_node_memory_usage_percent >= infraops_node_memory_threshold_percent
         for: 1m

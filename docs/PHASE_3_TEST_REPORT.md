@@ -1,5 +1,7 @@
 # Phase 3 verification report
 
+This original Phase 3 report is historical: its native runtime evidence predates the Phase 3.1 CPU correction. The Phase 3.1 follow-up below records the new verification separately; do not treat the original CPU samples as sampled utilization.
+
 Verified December 1, 2026 on the Pop!_OS Linux development host in `/home/menma/Downloads/Infraops`. Go 1.27.4 was selected from `/usr/local/go/bin` (the module remains Go 1.22). Phase 1 and Phase 2 behavior was retained; no package installation, service restart, reboot, privileged operation or external notification was performed.
 
 ## Required checks: actual results
@@ -119,7 +121,7 @@ Direct dependency: `github.com/prometheus/client_golang v1.20.5`. Its supporting
 
 ## Outstanding scope and risks
 
-The monitoring pipeline, native integration, alert delivery/recovery, required code checks and Compose schema validation passed. Actual container startup remains unverified and is the remaining deployment validation on a Docker-capable Linux host. No Windows live monitoring, remote collection, production paging, authentication/TLS, sampled CPU rate, multi-filesystem metrics, application-specific health or config hot reload is claimed. The local webhook deliberately shares the exporter process/failure domain and holds only a bounded in-memory history. See `MONITORING.md` and `LIMITATIONS.md` for operational detail.
+The original monitoring pipeline, native integration, alert delivery/recovery, required code checks and Compose schema validation passed. Actual container startup remains unverified and is the remaining deployment validation on a Docker-capable Linux host. Original Phase 3 did not implement sampled CPU utilization; Phase 3.1 corrects this as documented in `CPU_SAMPLING.md`. No Windows live monitoring, remote collection, production paging, authentication/TLS, multi-filesystem metrics, application-specific health or config hot reload is claimed. The local webhook deliberately shares the exporter process/failure domain and holds only a bounded in-memory history. See `MONITORING.md` and `LIMITATIONS.md` for operational detail.
 
 Phase 4 was not started. Changes are local for review and have not been committed or pushed.
 
@@ -128,3 +130,46 @@ Phase 4 was not started. Changes are local for review and have not been committe
 After the user's shell confirmed `docker: command not found`, a standard-library Python lifecycle helper (`native-stack.py`) was added. The all-in-one startup correctly refused occupied port 9105. Inspection confirmed the user already had `./bin/infraops monitor serve` running. The explicit `--external-exporter` option then started only Prometheus, Grafana and Alertmanager. All readiness endpoints and the dashboard API returned HTTP 200; Grafana's data-source proxy query returned exporter `up=1`.
 
 The `stop` command was actually tested: it cleanly shut down the three helper-owned services and left the user's exporter healthy on port 9105. Restart reused the existing native binaries/configs and retained native data. No Docker engine, package, privileged operation or OS service was installed. This helper provides persistent foreground startup, readiness checks, occupied-port protection and process-identity-checked shutdown; it is not a replacement for a production process supervisor.
+
+## Phase 3.1: CPU correction verification (December 1, 2026)
+
+The old single-read, since-boot CPU ratio was replaced by two validated aggregate `/proc/stat` readings with a nominal 250ms context-aware wait. Idle includes iowait; guest/guest_nice are excluded from total to avoid duplicate accounting. A baseline alone, zero delta, decreasing/reset counters, changed layouts, read/parse errors and interrupted sampling produce no CPU percentage. The next call starts a fresh pair. See `CPU_SAMPLING.md` for the line-by-line calculation, deterministic test coverage and limitations.
+
+### Exact commands and actual results
+
+These commands were executed in the repository with `/usr/local/go/bin` first on PATH (Go 1.27.4); every command exited **0**:
+
+```bash
+gofmt -w internal/adapters/linux/health.go internal/adapters/linux/health_test.go internal/adapters/linux/cpu.go internal/adapters/linux/cpu_test.go internal/monitoring/exporter.go
+go test ./...
+go test -race ./internal/monitoring ./internal/cli
+go test -race ./internal/adapters/linux
+go vet ./...
+go build -o bin/infraops ./cmd/infraops
+go build -o bin/infraops-exporter ./cmd/infraops-exporter
+work/phase3/tools/prometheus-3.5.0.linux-amd64/promtool check config monitoring/prometheus/prometheus.yml
+work/phase3/tools/prometheus-3.5.0.linux-amd64/promtool check rules monitoring/prometheus/rules.yml
+work/phase3/tools/prometheus-3.5.0.linux-amd64/promtool test rules monitoring/prometheus/rules.test.yml
+git diff --check
+```
+
+The full test suite passed for Linux/simulation adapters, CLI, health, inventory, monitoring, networking and patching. Both entry points and base configuration have no dedicated test files. Race checks passed for monitoring, CLI and the changed Linux adapter. Vet/build/format/whitespace checks emitted no diagnostics. Promtool validated one configuration with one rule file and seven rules; rule tests reported `SUCCESS`, including the updated CPU annotation expectations.
+
+### Actual rebuilt-binary runtime checks
+
+- `./bin/infraops monitor check --node linux-01` exited 0: live CPU `6.0402684563758395`, `simulated=false`, collection success true, collection duration about 0.258s. Node health was **false**, accurately reflecting memory usage about 90.15% against the configured 90% threshold; a successful collection is not a claim that every resource is healthy.
+- `./bin/infraops monitor check --node windows-sim-01` exited 0: CPU `23.5`, `simulated=true`, collection success true.
+- An isolated `bin/infraops-exporter` was started on loopback port 19105 using a temporary config and the real mixed inventory, without changing the existing exporter/stack. `/healthz` returned 200. `/metrics` included the new HELP description and Linux CPU `13.333333333333334` with live labels. Windows simulation remained `23.5` and explicitly simulated. Piping the actual HTTP exposition through `promtool check metrics` exited 0.
+- A second isolated exporter on port 19106 used a deliberate **1ms** collection timeout. `/healthz` returned 200 (the exporter/cycle was responsive); Linux collection failed with `CPU utilization: context deadline exceeded`, CPU was JSON `null`, and **no Linux CPU series** appeared in `/metrics`. Windows simulation still succeeded at `23.5`, explicitly labelled simulated. Its actual exposition also passed `promtool check metrics`, exit 0.
+- Both verification-owned exporter processes received SIGTERM, shut down gracefully and exited 0. No installation, reboot, privileged operation or restart of the user's exporter was performed. Temporary configs were isolated under `/tmp/infraops-cpu-phase31-CDgOma`.
+
+These real-host numbers are runtime observations, not deterministic calculation assertions. Calculation accuracy is established separately using controlled counter pairs, including first-sample/reset/recovery tests. The full Prometheus/Grafana/Alertmanager firing/recovery integration above was **not rerun for Phase 3.1**; it remains historical evidence. Phase 3.1 reran the configuration/rule tests and direct rebuilt-exporter checks only. Existing processes must be explicitly restarted to deploy the rebuilt binary; pre-deployment Prometheus CPU history remains cumulative.
+
+### Exact Phase 3.1 source/document changes
+
+- Added `internal/adapters/linux/cpu.go`, `internal/adapters/linux/cpu_test.go`, `docs/CPU_SAMPLING.md`.
+- Modified `internal/adapters/linux/health.go`, `internal/adapters/linux/health_test.go`, `internal/monitoring/exporter.go`.
+- Updated CPU descriptions in `monitoring/prometheus/rules.yml`, matching expectations in `monitoring/prometheus/rules.test.yml`, and the scope note in `monitoring/grafana/dashboards/infraops.json`.
+- Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/LIMITATIONS.md`, `docs/MONITORING.md`, `docs/MONITORING_EXAMPLES.md`, and this report. Old runtime examples are explicitly historical.
+
+No dependencies were added for Phase 3.1. Simulation calculations, memory/disk/uptime calculations, inventory resolution and patch execution were not rewritten. Pre-existing uncommitted Phase 3 work and the user's ZIP were preserved. Changes remain local for review; Phase 4 was not started.

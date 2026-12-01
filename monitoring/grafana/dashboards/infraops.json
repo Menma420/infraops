@@ -61,7 +61,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Local engineering demo. `simulated=false` is this Linux host; `simulated=true` is a deterministic adapter, **not a remote Windows server**. Failed collections have no resource series. Linux CPU uses inherited cumulative accounting, not sampled interval utilization. Colored thresholds show configuration defaults; actual alert thresholds are exported as metrics."
+        "content": "Local engineering demo. `simulated=false` is this Linux host; `simulated=true` is a deterministic adapter, **not a remote Windows server**. Failed collections have no resource series. Linux CPU uses two valid samples nominally 250ms apart; iowait counts as idle and guest time is not double counted. Historical samples before Phase 3.1 used cumulative accounting. Colored thresholds show configuration defaults; actual alert thresholds are exported as metrics."
       }
     },
     {
