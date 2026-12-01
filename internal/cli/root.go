@@ -26,7 +26,7 @@ func Execute() {
 func root() *cobra.Command {
 	r := &cobra.Command{Use: "infraops", Short: "Infrastructure operations toolkit"}
 	r.PersistentFlags().StringVar(&cfgPath, "config", "configs/infraops.yaml", "configuration file")
-	r.AddCommand(inventoryCmd(), healthCmd(), networkCmd(), linuxCmd())
+	r.AddCommand(inventoryCmd(), healthCmd(), networkCmd(), linuxCmd(), patchCmd())
 	return r
 }
 func loadInv() (inventory.Inventory, error) {

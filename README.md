@@ -15,7 +15,7 @@ Implemented:
 - DNS resolution and TCP connectivity diagnostics with context timeouts.
 - Unit tests for inventory validation, Linux metric parsing, simulation determinism, and network input validation.
 
-Linux mode only reads local host state. The inventory node name is a reporting label; remote collection is intentionally not implied. Windows entries are inventory metadata until a live PowerShell/WinRM adapter is implemented.
+Phase 1 health inspection reads local host state. Phase 2 live patching is restricted to inventory nodes whose host is `localhost`, `127.0.0.1`, `::1`, or the exact local hostname. Windows and lab patch operations use explicit simulation adapters; Windows live patch management is not implemented.
 
 ## Quick start
 
@@ -47,3 +47,57 @@ Linux memory utilization is calculated from `/proc/meminfo` as `(MemTotal - MemA
 The CLI loads configuration and inventory, selects an injected health collector, and reports results. Adapters do not leak into command parsing: `health.Collector` is the business boundary. Linux collection is read-only and uses standard-library APIs. Simulation checks context cancellation and returns stable values for repeatable tests.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## Phase 2: OS patch management
+
+Supported live targets are local Debian/Ubuntu-based Linux systems with `apt-get` and `dpkg-query` (including Pop!_OS). Node `mode` overrides and global fallback follow the existing inventory rules. There is no remote SSH execution, Windows live patching, automatic privilege elevation, or automatic reboot.
+
+Build and run from this directory with Go 1.22 or newer:
+
+```bash
+go build -o bin/infraops ./cmd/infraops
+./bin/infraops --config configs/patching.yaml patch check --node linux-01
+./bin/infraops --config configs/patching.yaml patch plan --node linux-01
+./bin/infraops patch plan --node windows-sim-01
+./bin/infraops patch check --node lab-sim-01 --scenario no-updates
+./bin/infraops patch history --node linux-01 --format json
+```
+
+`check` runs `apt-get --simulate --no-remove upgrade` against the existing package cache and reports installed/candidate versions. It lists upgrades eligible under APT's conservative upgrade policy; held-back updates remain visible in raw command output in JSON/audit history. It never runs `apt-get update`. Cache freshness is the operator's responsibility. Security is `true` only when the candidate's APT origin identifies an Ubuntu/Debian `*-security` suite; otherwise it is `null`/`unknown`, not a claim that the update is non-security.
+
+`plan` additionally simulates installing the exact selected candidate versions. Both commands are read-only with respect to package state; they do write local audit records. Plans requiring removals, new dependencies, or unselected/version-changed updates are refused. This release does not perform distribution upgrades, repair broken packages, override holds, or select individual packages.
+
+An installation requires **both** `--apply` and a terminal prompt. The operator must type the exact phrase `apply NODE` after viewing the selected versions. Piped input is rejected and there is no `--yes` bypass. The CLI uses the same confirmation for simulations:
+
+```bash
+# Simulation only; no OS commands execute:
+./bin/infraops patch apply --node windows-sim-01 --apply
+# Type: apply windows-sim-01
+
+# Deterministic partial failure (returns exit 1; records the first simulated update):
+./bin/infraops patch apply --node lab-sim-01 --apply --scenario failure
+# Type: apply lab-sim-01
+```
+
+For a real maintenance window, the operator must explicitly start InfraOps with root permissions. For example, the following is an installation command, not a development/test command:
+
+```bash
+sudo ./bin/infraops --config configs/patching.yaml patch apply --node linux-01 --apply
+# Review the plan, then type: apply linux-01
+```
+
+InfraOps itself never executes `sudo`. APT retains its normal signature checks and package locks. After the human approves, InfraOps reruns the version-pinned simulation and refuses a changed plan, then invokes APT noninteractively with the approved versions and removal protection. APT's internal `--assume-yes` is reachable only after these CLI authorization gates. Use a maintenance window and appropriate backups: package maintainer scripts can restart services; timeouts/cancellation can interrupt dpkg and require manual recovery. Postchecks report observations, not a rollback or a guarantee that all applications are healthy.
+
+`timeout` applies separately to each command/health check. The original five-second default is retained; `configs/patching.yaml` demonstrates two minutes for APT. Increase it deliberately within the configured five-minute maximum for your environment. SIGINT/SIGTERM cancel the operation and its command process group. After an attempted install, bounded read-only package verification, post-health, and reboot observation use a fresh context so partial changes are still recorded after cancellation.
+
+### Workflow and audit storage
+
+`internal/patching` defines the adapter/executor interfaces and the shared workflow. The Linux adapter executes APT and verifies candidate versions with `dpkg-query`; the deterministic simulation adapter executes no subprocesses. Both reuse Phase 1 health collectors. The workflow records pre-health, discovered updates, the dry-run plan, approval, execution results, post-health, and `/var/run/reboot-required` (simulation uses its own state). Updated packages mean versions observed fully installed after the attempt; failed attempts can have a nonempty updated list.
+
+Records contain an operation ID, node/mode/simulation label, UTC timestamps, stage/status, selected and updated versions, command argument arrays, stdout/stderr, exit codes, error details, health snapshots, and nullable reboot state. `--format json` emits one machine-readable record, including on failure; history emits an array. Errors also go to stderr and the process exits nonzero. `no_updates` means discovery succeeded with an empty selection; `cancelled` means the user declined; `failed` preserves the last stage and any partial results.
+
+The optional `patch_history_path` defaults to `patch-history/`, relative to the working directory. New directories use mode 0700, files 0600. Save uses a temporary file, file sync, atomic rename, and directory sync. An approved plan must be saved before installation; a save failure blocks it. A nonblocking lock prevents overlapping applications sharing that directory. Existing APT locks still arbitrate other package tools.
+
+History is kept indefinitely: there is no rotation, remote backup, encryption, or tamper-proof storage. Command output has no size cap. Use a consistent execution identity and audit path; records created as root require permissions to read. Back up/archive old records manually. An interrupted process may leave a `running` record with no completion timestamp; inspect host state and reconcile it manually. Filesystem failure after installation can leave only the earlier approved record, and the CLI reports that failure. Audit records and binaries are git-ignored.
+
+See [docs/PATCH_EXAMPLES.md](docs/PATCH_EXAMPLES.md) for captured CLI output and [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for verification details.

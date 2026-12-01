@@ -5,3 +5,4 @@ bin/
 *.key
 credentials*
 secrets/
+patch-history/

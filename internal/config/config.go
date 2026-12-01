@@ -10,14 +10,15 @@ import (
 )
 
 type Config struct {
-	InventoryPath string        `yaml:"inventory_path"`
-	Mode          string        `yaml:"mode"`
-	Timeout       time.Duration `yaml:"timeout"`
-	Concurrency   int           `yaml:"concurrency"`
+	InventoryPath    string        `yaml:"inventory_path"`
+	Mode             string        `yaml:"mode"`
+	Timeout          time.Duration `yaml:"timeout"`
+	Concurrency      int           `yaml:"concurrency"`
+	PatchHistoryPath string        `yaml:"patch_history_path"`
 }
 
 func Default() Config {
-	return Config{InventoryPath: "configs/inventory.yaml", Mode: "linux", Timeout: 5 * time.Second, Concurrency: 4}
+	return Config{InventoryPath: "configs/inventory.yaml", Mode: "linux", Timeout: 5 * time.Second, Concurrency: 4, PatchHistoryPath: "patch-history"}
 }
 
 func Load(path string) (Config, error) {
@@ -37,6 +38,9 @@ func Load(path string) (Config, error) {
 	}
 	if c.Concurrency < 1 || c.Concurrency > 64 {
 		return c, errors.New("concurrency must be between 1 and 64")
+	}
+	if c.PatchHistoryPath == "" {
+		return c, errors.New("patch_history_path must not be empty")
 	}
 	return c, nil
 }

@@ -1,0 +1,6 @@
+# APT resolution/downloads can take longer than Phase 1's default 5 seconds.
+inventory_path: configs/inventory.yaml
+mode: linux
+timeout: 2m
+concurrency: 4
+patch_history_path: patch-history
