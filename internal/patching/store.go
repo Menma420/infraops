@@ -26,13 +26,18 @@ func NewID() (string, error) {
 var recordID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func (s Store) Save(r Record) error {
-	if !recordID.MatchString(r.ID) {
+	return s.SaveJSON(r.ID, r)
+}
+
+// SaveJSON shares the private, synced atomic audit writer with configuration operations.
+func (s Store) SaveJSON(id string, record any) error {
+	if !recordID.MatchString(id) {
 		return fmt.Errorf("invalid operation ID")
 	}
 	if err := os.MkdirAll(s.Dir, 0700); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(r, "", "  ")
+	b, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -51,7 +56,7 @@ func (s Store) Save(r Record) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err = os.Rename(f.Name(), filepath.Join(s.Dir, r.ID+".json")); err != nil {
+	if err = os.Rename(f.Name(), filepath.Join(s.Dir, id+".json")); err != nil {
 		return err
 	}
 	d, err := os.Open(s.Dir)

@@ -1,0 +1,40 @@
+version: 1
+targets:
+  # Linux is live and local. Planning is safe; apply requires --apply + a TTY.
+  - node: linux-01
+    mode: linux
+    packages:
+      - name: curl
+        state: present
+    services:
+      - name: cron
+        state: running
+        enabled: true
+    files:
+      # Only direct non-secret .conf files under /etc/infraops are allowed.
+      # Its parent must already exist; InfraOps never creates /etc/infraops.
+      - path: /etc/infraops/example.conf
+        content: |
+          environment=development
+          managed_by=infraops
+  - node: windows-sim-01
+    mode: simulation
+    packages:
+      - name: curl
+        state: present
+    services:
+      - name: cron
+        state: running
+        enabled: true
+    files:
+      - path: /etc/infraops/example.conf
+        content: |
+          environment=simulation
+          managed_by=infraops
+  - node: lab-sim-01
+    mode: simulation
+    packages:
+      - name: curl
+        state: present
+      - name: htop
+        state: present

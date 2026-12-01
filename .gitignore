@@ -6,4 +6,5 @@ bin/
 credentials*
 secrets/
 patch-history/
+config-history/
 work/

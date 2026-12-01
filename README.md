@@ -137,3 +137,24 @@ On this machine, the downloaded native tools can also keep the stack running wit
 If `infraops monitor serve` is already running, use `python3 scripts/monitoring/native-stack.py run --external-exporter` to reuse it. Stopping this helper then leaves that existing exporter running.
 
 See [monitoring operations](docs/MONITORING.md), [captured examples](docs/MONITORING_EXAMPLES.md), and the [Phase 3 test report](docs/PHASE_3_TEST_REPORT.md).
+
+## Phase 4: configuration management
+
+`config` adds local desired-state inspection, drift planning, approved application, verification and persistent resource-level audit history. It reuses inventory modes (`linux` for live local Linux, `simulation` for deterministic Windows/lab), the Phase 2 executor/APT parser/atomic audit writer, and Phase 3 post-change health collection. It does not implement remote administration or real Windows configuration.
+
+```bash
+./bin/infraops config validate --file configs/desired-state.yaml
+./bin/infraops config inspect --node linux-01
+./bin/infraops config plan --node linux-01
+./bin/infraops config apply --node windows-sim-01 --apply
+./bin/infraops config apply --node lab-sim-01 --apply --scenario failure
+./bin/infraops config history --format json
+```
+
+Without `--apply`, application is refused. Live changes additionally require an interactive terminal and the exact phrase `apply NODE`; piped approval and unattended bypasses are rejected. Simulation requires the flag but no terminal and executes no administrative commands. No real Linux installation, service change or file modification was performed during development: mutation tests use fakes/private temporary files, and CLI apply demonstrations are explicitly simulated.
+
+Supported resources are missing APT packages (`present` only), declared systemd `.service` running/stopped and enabled/disabled states, and non-secret direct `.conf` files under `/etc/infraops` (64KiB maximum). The parent must already exist. Package plans refuse removals, upgrades and implicit dependencies; install candidates are pinned and rechecked after approval. File writes reject symlinks/hard links, use exclusive private backups and atomic replacement, and attempt rollback on immediate verification failure. Checksums rather than file contents appear in plans and audit records.
+
+Configuration history defaults to `config-history/` (`config_history_path` or `--history-path`), separate from patch history. Audit files are local, mutable and retained indefinitely; back them up and manage retention manually. Planning/inspection write audit records but do not change managed resources. The existing runtime timeout applies per operation; choose `--config configs/patching.yaml` deliberately if APT simulation needs more than five seconds. Post-change monitoring configuration is optional for planning and selected with `--monitoring-config` on apply; health failure after mutation is reported without hiding completed changes.
+
+See [configuration architecture, safety and CLI reference](docs/CONFIGURATION.md), [the Phase 4 walkthrough](docs/PHASE_4_WALKTHROUGH.md), and [actual verification results](docs/PHASE_4_TEST_REPORT.md). Phase 5 is not implemented.

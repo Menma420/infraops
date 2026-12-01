@@ -176,6 +176,12 @@ var installLine = regexp.MustCompile(`^Inst (\S+)(?: \[([^\]]+)\])? \((\S+)(?: (
 
 // APT's C-locale simulation identifies versions and repository suites on Inst lines.
 func parsePlan(output string) ([]patching.Package, error) {
+	return parseAPTPlan(output, false)
+}
+
+// Configuration management may explicitly request new packages; patch upgrades
+// retain their original refusal of installations through parsePlan above.
+func parseAPTPlan(output string, allowNew bool) ([]patching.Package, error) {
 	packages := []patching.Package{}
 	s := bufio.NewScanner(strings.NewReader(output))
 	for s.Scan() {
@@ -191,7 +197,11 @@ func parsePlan(output string) ([]patching.Package, error) {
 			return packages, fmt.Errorf("unrecognized APT package change: %s", line)
 		}
 		p := patching.Package{Name: m[1], Installed: m[2], Candidate: m[3], Source: m[4]}
-		if _, err := pinned([]patching.Package{p}); err != nil {
+		if allowNew {
+			if !packageName.MatchString(p.Name) || !packageVersion.MatchString(p.Candidate) {
+				return packages, errors.New("APT proposes an invalid package")
+			}
+		} else if _, err := pinned([]patching.Package{p}); err != nil {
 			return packages, fmt.Errorf("APT proposes a new or invalid package: %w", err)
 		}
 		// Only trusted Ubuntu/Debian origin labels plus a security suite are positive evidence.
