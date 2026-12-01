@@ -1,0 +1,51 @@
+rule_files:
+  - rules.yml
+evaluation_interval: 5s
+tests:
+  - interval: 5s
+    input_series:
+      - series: 'infraops_node_cpu_usage_percent{node="fixture",os="windows",mode="simulation",simulated="true"}'
+        values: '95+0x16 20+0x16'
+      - series: 'infraops_node_cpu_threshold_percent{node="fixture",os="windows",mode="simulation",simulated="true"}'
+        values: '85+0x35'
+    alert_rule_test:
+      - eval_time: 55s
+        alertname: InfraOpsHighCPU
+        exp_alerts: []
+      - eval_time: 65s
+        alertname: InfraOpsHighCPU
+        exp_alerts:
+          - exp_labels:
+              node: fixture
+              os: windows
+              mode: simulation
+              simulated: "true"
+              severity: warning
+            exp_annotations:
+              summary: High CPU on fixture
+              description: 'CPU is 95 percent; mode=simulation, simulated=true. Inspect top/process load; Linux CPU is the inherited cumulative value.'
+      - eval_time: 95s
+        alertname: InfraOpsHighCPU
+        exp_alerts: []
+  - interval: 5s
+    input_series:
+      - series: 'infraops_node_health_status{node="broken",os="linux",mode="linux",simulated="false"}'
+        values: '0+0x20'
+      - series: 'infraops_node_collection_success{node="broken",os="linux",mode="linux",simulated="false"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 65s
+        alertname: InfraOpsNodeUnhealthy
+        exp_alerts: []
+      - eval_time: 35s
+        alertname: InfraOpsCollectionFailed
+        exp_alerts:
+          - exp_labels:
+              node: broken
+              os: linux
+              mode: linux
+              simulated: "false"
+              severity: critical
+            exp_annotations:
+              summary: Collection failure for broken
+              description: 'No fresh successful observation. Inspect exporter logs, local /proc access and systemd permissions. No remote reachability claim is made; mode=linux, simulated=false.'

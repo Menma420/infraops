@@ -1,0 +1,59 @@
+groups:
+  - name: infraops
+    rules:
+      - alert: InfraOpsHighCPU
+        expr: infraops_node_cpu_usage_percent >= infraops_node_cpu_threshold_percent
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'High CPU on {{ $labels.node }}'
+          description: 'CPU is {{ $value }} percent; mode={{ $labels.mode }}, simulated={{ $labels.simulated }}. Inspect top/process load; Linux CPU is the inherited cumulative value.'
+      - alert: InfraOpsHighMemory
+        expr: infraops_node_memory_usage_percent >= infraops_node_memory_threshold_percent
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'High memory on {{ $labels.node }}'
+          description: 'MemAvailable-based utilization is {{ $value }} percent; simulated={{ $labels.simulated }}. Inspect free -h and largest processes before taking action.'
+      - alert: InfraOpsHighDisk
+        expr: infraops_node_disk_usage_percent >= infraops_node_disk_threshold_percent
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'High disk usage on {{ $labels.node }}'
+          description: 'Root filesystem utilization is {{ $value }} percent; simulated={{ $labels.simulated }}. Inspect df -h and log growth; do not remove data blindly.'
+      - alert: InfraOpsNodeUnhealthy
+        expr: (infraops_node_health_status == 0) and (infraops_node_collection_success == 1)
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Unhealthy node {{ $labels.node }}'
+          description: 'Collection succeeded but a resource threshold or critical service failed. Inspect resource/service metrics; simulated={{ $labels.simulated }}.'
+      - alert: InfraOpsCollectionFailed
+        expr: infraops_node_collection_success == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Collection failure for {{ $labels.node }}'
+          description: 'No fresh successful observation. Inspect exporter logs, local /proc access and systemd permissions. No remote reachability claim is made; mode={{ $labels.mode }}, simulated={{ $labels.simulated }}.'
+      - alert: InfraOpsExporterUnavailable
+        expr: up{job="infraops"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'InfraOps exporter unavailable at {{ $labels.instance }}'
+          description: 'Prometheus cannot scrape the exporter. Check the host process, port 9105 and /healthz. This is an exporter-level failure, not a node measurement.'
+      - alert: InfraOpsCriticalServiceUnavailable
+        expr: (infraops_service_status == 0) and (infraops_service_critical == 1)
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Critical service {{ $labels.service }} stopped on {{ $labels.node }}'
+          description: 'Collection succeeded but the service is not active; simulated={{ $labels.simulated }}. Inspect systemctl status/journal before considering restart.'

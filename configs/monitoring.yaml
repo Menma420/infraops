@@ -1,0 +1,27 @@
+listen_address: 127.0.0.1
+port: 9105
+collection_interval: 15s
+collection_timeout: 5s
+inventory_path: configs/inventory.yaml
+mode: linux
+concurrency: 4
+thresholds:
+  cpu: 85
+  memory: 90
+  disk: 90
+nodes:
+  linux-01:
+    enabled: true
+    services:
+      - name: cron.service
+        critical: true
+  windows-sim-01:
+    enabled: true
+    services:
+      - name: sshd
+        critical: true
+  lab-sim-01:
+    enabled: true
+    services:
+      - name: cron
+        critical: true

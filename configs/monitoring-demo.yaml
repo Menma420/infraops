@@ -1,0 +1,22 @@
+# Deterministic alert demo: existing simulation reports 23.5% CPU.
+# Start on the same port in place of the normal exporter, never alongside it.
+listen_address: 127.0.0.1
+port: 9105
+collection_interval: 5s
+collection_timeout: 2s
+inventory_path: configs/inventory.yaml
+mode: linux
+concurrency: 4
+thresholds:
+  cpu: 10
+  memory: 90
+  disk: 90
+nodes:
+  linux-01:
+    enabled: false
+  windows-sim-01:
+    services:
+      - name: sshd
+        critical: true
+  lab-sim-01:
+    enabled: false

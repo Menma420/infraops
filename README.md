@@ -101,3 +101,36 @@ The optional `patch_history_path` defaults to `patch-history/`, relative to the 
 History is kept indefinitely: there is no rotation, remote backup, encryption, or tamper-proof storage. Command output has no size cap. Use a consistent execution identity and audit path; records created as root require permissions to read. Back up/archive old records manually. An interrupted process may leave a `running` record with no completion timestamp; inspect host state and reconcile it manually. Filesystem failure after installation can leave only the earlier approved record, and the CLI reports that failure. Audit records and binaries are git-ignored.
 
 See [docs/PATCH_EXAMPLES.md](docs/PATCH_EXAMPLES.md) for captured CLI output and [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for verification details.
+
+## Phase 3: monitoring, metrics and alerting
+
+InfraOps now provides a host-native monitoring exporter using its existing Linux/simulation health adapters, a Prometheus scrape/alert configuration, a provisioned Grafana dashboard and Alertmanager's local webhook demonstration. No remote or Windows live collection is implied. Simulation labels are visible on metrics, charts and alerts.
+
+```bash
+go build -o bin/infraops ./cmd/infraops
+go build -o bin/infraops-exporter ./cmd/infraops-exporter
+./bin/infraops monitor check --node linux-01
+./bin/infraops monitor serve
+# Or independently: ./bin/infraops-exporter --config configs/monitoring.yaml
+```
+
+In another terminal, run from the repository root:
+
+```bash
+export GRAFANA_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+docker compose config --quiet
+docker compose up -d
+./bin/infraops monitor status
+curl -fsS http://127.0.0.1:9105/healthz
+# Stop containers with docker compose down; stop the exporter with Ctrl+C.
+```
+
+Local URLs: exporter `127.0.0.1:9105/metrics`, Prometheus `127.0.0.1:9090`, Grafana `127.0.0.1:3000/d/infraops-overview/infraops`, Alertmanager `127.0.0.1:9093`. Monitoring config is `configs/monitoring.yaml`; default interval/timeout are 15s/5s and thresholds are CPU 85%, memory/disk 90%. Configured service checks use read-only systemd queries. Failed/expired collections remove resource samples and expose explicit collection failure without advancing the previous successful timestamp.
+
+The Linux Compose workflow runs only Prometheus/Grafana/Alertmanager containers with host networking, loopback listeners and persistent named volumes; the exporter observes the real host directly. No Docker socket or privileged host mounts are used. On this development host Docker was unavailable: Compose syntax was validated, and the complete pipeline was tested with pinned native binaries instead, including browser-rendered Grafana data and firing/resolved webhook delivery. Container execution remains unverified.
+
+On this machine, the downloaded native tools can also keep the stack running without Docker: `python3 scripts/monitoring/native-stack.py run`. Open Grafana at `http://127.0.0.1:3000/d/infraops-overview/infraops`. Ctrl+C stops all services; `python3 scripts/monitoring/native-stack.py stop` also stops this helper's stack from another terminal. Do not run a separate exporter alongside it.
+
+If `infraops monitor serve` is already running, use `python3 scripts/monitoring/native-stack.py run --external-exporter` to reuse it. Stopping this helper then leaves that existing exporter running.
+
+See [monitoring operations](docs/MONITORING.md), [captured examples](docs/MONITORING_EXAMPLES.md), and the [Phase 3 test report](docs/PHASE_3_TEST_REPORT.md).
